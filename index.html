@@ -440,6 +440,29 @@ input.spell{font-family:var(--f-word);font-size:24px;text-align:center;width:100
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chips .chip{font-family:var(--f-word);font-size:14.5px;padding:3px 12px}
 .rd-text .tw.lw{text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:2px;text-underline-offset:4px}
+.btn.xs{min-height:30px;padding:2px 10px;font-size:13px;border-radius:8px}
+.aibox{width:100%;text-align:left;background:var(--accent-soft);border-radius:14px;padding:12px 14px;gap:8px}
+.ok-t{color:var(--ok)} .bad-t{color:var(--c-sound)}
+.cvgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.cvsc{display:flex;flex-direction:column;gap:4px;align-items:flex-start;text-align:left;padding:14px 16px;border-radius:16px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;cursor:pointer;min-height:76px}
+html[data-glass] .cvsc{background:rgba(255,255,255,.58);border-color:rgba(255,255,255,.9);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:0 6px 18px rgba(76,70,160,.08)}
+html[data-dark] .cvsc{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.1)}
+.cvsc b{font-size:16px}
+.cvlog{display:flex;flex-direction:column;gap:10px;margin:14px 0}
+.cvb{max-width:86%;padding:10px 14px;border-radius:16px;display:flex;flex-direction:column;gap:6px}
+.cvb.ai{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:6px}
+html[data-glass] .cvb.ai{background:rgba(255,255,255,.7);border-color:rgba(255,255,255,.95)}
+.cvb.me{align-self:flex-end;background:var(--accent);color:#fff;border-bottom-right-radius:6px}
+html[data-glass] .cvb.me{background:linear-gradient(135deg,#6366F1,#8B5CF6)}
+.cvt{font-family:var(--f-word);font-size:18px;line-height:1.5}
+.cvzh{font-size:14px;color:var(--muted)}
+.cvtools{display:flex;gap:6px}
+.cvstage{padding:10px 0}
+.cvtype{display:flex;gap:8px;align-items:flex-end;margin:8px 0}
+.cvtype textarea{flex:1;min-height:44px}
+.cvopts{flex-wrap:wrap;gap:14px;margin:6px 0 10px}
+.cvopts label{gap:6px} .cvopts input[type=checkbox]{width:20px;height:20px}
+.cvph{gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -1484,22 +1507,24 @@ function newCard(card, it, r){
       res.append(el('div','eyebrow', U.typed?'你写的':'它听到的'));
       res.append(U.m && U.m.length ? ftMarked(U) : el('div','ft-say',U.t));
       res.append(el('b', hasWord(U.t,it)?'ok':'bad', hasWord(U.t,it) ? '✓ 用上了 “'+it.w+'”' : '这句里没找到 “'+it.w+'”'+(U.typed?'':'（也可能是没识别出来）')+'，可以再试一次，也可以直接完成'));
-      if(U.st==='busy') res.append(el('div','small muted','正在检查语法……'));
+      if(U.st==='busy') res.append(el('div','small muted', aiOn()?'AI 老师正在看……':'正在检查语法……'));
+      else if(U.st==='ai' && U.ai) res.append(aiBox(U.ai));
       else if(U.st==='ok') res.append(el('div','ft-ok','语法也没问题，很好！'));
       else if(U.st==='fix'){ U.m.forEach(function(x){ var l=el('div','ft-fix'); l.append(el('span','ft-bad',x.w||'（少了词）'), document.createTextNode(' → '), el('span','ft-good',x.r)); if(x.msg) l.append(el('div','small muted',x.msg)); res.append(l); }); res.append(el('div','small',"改好：")); res.append(el('div','ft-say',U.c)); }
       else if(U.st==='off') res.append(el('div','small muted','没联网，这次没检查语法。'));
+      if(U.aierr) res.append(el('div','small muted','AI 批改没成功：'+U.aierr+(U.st!=='off'?' 这次改用了普通语法检查。':'')));
       use.append(res);
     }
   }
   card.append(use);
   var a3=el('div','acts');
   a3.append(btn('‹ 回去再看','',function(){ WS.stage=0; render(); }));
-  a3.append(btn(WS.use && WS.use.t ? '完成，下一个' : '先不造句，下一个', (WS.use && WS.use.t?'pri':'')+' big', function(){ learnNew(it, WS.use && WS.use.t && hasWord(WS.use.c||WS.use.t, it) ? (WS.use.c||WS.use.t) : ''); }));
+  a3.append(btn(WS.use && WS.use.t ? '完成，下一个' : '先不造句，下一个', (WS.use && WS.use.t?'pri':'')+' big', function(){ learnNew(it, WS.use && WS.use.t && hasWord(WS.use.c||WS.use.t, it) ? (WS.use.ai ? (WS.use.ai.ok ? WS.use.t : WS.use.ai.fixed) : (WS.use.c||WS.use.t)) : ''); }));
   card.append(a3);
 }
 function useGot(t, it, typed){
   WS.use={t:tidy(t), typed:typed, st:null, m:null, c:null};
-  ftCheck(WS.use); render();
+  if(aiOn()) aiCheckUse(WS.use, it); else { ltCheck(WS.use); render(); }
 }
 function learnNew(it, sent){
   var r=ensureToday();
@@ -1666,9 +1691,9 @@ function renderSpeak(m){
   var task=(SPK==='sound'||SPK==='tone'||SPK==='surv')?'sound':SPK==='story'?'story':'scene';
   var h=el('div','row between'); h.append(el('h1',null,'口语'), timerControls(task)); m.append(h);
   var seg=el('div','seg');
-  [['scene','场景'],['surv','救命句'],['sound','连读'],['tone','语调'],['story','故事']].forEach(function(z){ var b=el('button',SPK===z[0]?'on':'',z[1]); b.type='button'; b.addEventListener('click',function(){ SPK=z[0]; render(); }); seg.append(b); });
+  [['ai','AI 对话'],['scene','场景'],['surv','救命句'],['sound','连读'],['tone','语调'],['story','故事']].forEach(function(z){ var b=el('button',SPK===z[0]?'on':'',z[1]); b.type='button'; b.addEventListener('click',function(){ SPK=z[0]; render(); }); seg.append(b); });
   m.append(seg);
-  if(SPK==='sound') renderSound(m); else if(SPK==='surv') renderSurvival(m); else if(SPK==='tone') renderTones(m); else if(SPK==='story') renderStories(m); else renderScene(m);
+  if(SPK==='sound') renderSound(m); else if(SPK==='surv') renderSurvival(m); else if(SPK==='tone') renderTones(m); else if(SPK==='story') renderStories(m); else if(SPK==='ai') renderAI(m); else renderScene(m);
 }
 var SNDQ=null;
 function mkNode(t){ var d=el('div','en'); String(t).split('‿').forEach(function(part,i){ if(i){ var lk=el('span','lk'); lk.setAttribute('aria-hidden','true'); d.append(lk); } d.append(document.createTextNode(part)); }); return d; }
@@ -2440,7 +2465,7 @@ function ftFab(){
   if(!b){ b=el('button','fab'); b.id='ftfab'; b.type='button'; b.setAttribute('aria-label','说给它听');
     b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0"/><path d="M12 17.5V21"/></svg>';
     b.addEventListener('click', ftOpen); document.body.append(b); }
-  b.hidden = !!PL || !!FT || !!RD || TAB==='dict';
+  b.hidden = !!PL || !!FT || !!RD || !!CV || !!CVV || TAB==='dict';
 }
 function ftOpen(){
   if(recBusy()){ toast('先停止录音'); return; }
@@ -2468,7 +2493,8 @@ function ftSave(t){
   FT.id=it.id; save(); ftCheck(it);
 }
 // grammar check through LanguageTool; marks the entry 'ok' (no problems), 'fix' (has corrections) or 'off' (could not check)
-function ftCheck(it){
+function ftCheck(it){ if(aiOn()) aiCheckTalk(it); else ltCheck(it); }
+function ltCheck(it){
   if(!navigator.onLine){ it.st='off'; save(); if(FT) ftDraw(); return; }
   it.st='busy'; if(FT) ftDraw();
   var ctl=window.AbortController?new AbortController():null, timer=setTimeout(function(){ if(ctl) ctl.abort(); }, 12000);
@@ -2494,7 +2520,7 @@ function ftMarked(it){ // the sentence with the problem parts underlined
 }
 function ftAddErr(it){
   if(!it.c || it.er) return;
-  var id='t'+it.id; state.errs.unshift({id:id, w:it.t, r:it.c, n:(it.m||[]).map(function(m){ return m.w+' → '+m.r; }).join('；'), date:TODAY});
+  var id='t'+it.id; state.errs.unshift({id:id, w:it.t, r:it.c, n: it.ai ? (it.ai.notes||[]).map(function(m){ return m.wrong+' → '+m.better+(m.why?'（'+m.why+'）':''); }).join('；') : (it.m||[]).map(function(m){ return m.w+' → '+m.r; }).join('；'), date:TODAY});
   state.words['er:'+id]={s:'l',lv:0,due:addDays(TODAY,1),add:TODAY,n:0}; it.er=1; save(); toast('已加入错误本，明天开始在“表达”里复习'); ftDraw();
 }
 function ftCopy(it){
@@ -2510,7 +2536,9 @@ function ftResult(it, full){
   var r1=el('div','row'); r1.append(btn('🔊 听一遍','sm',function(){ speak(it.t); }), btn('📋 复制给 Claude 详细修改','sm',function(){ ftCopy(it); })); c.append(r1);
   // corrections
   var g=el('div','stack'); g.style.gap='8px';
-  if(it.st==='busy') g.append(el('div','small muted','正在检查语法……'));
+  if(it.aierr && !it.ai) g.append(el('div','small muted','AI 批改没成功：'+it.aierr));
+  if(it.st==='busy') g.append(el('div','small muted', aiOn()?'AI 老师正在看……':'正在检查语法……'));
+  else if(it.ai) g.append(aiBox(it.ai, {extra:[ it.ai.ok ? null : (it.er ? el('span','chip full','已在错误本') : btn('加入错误本','sm pri',function(){ ftAddErr(it); })), btn('重新批改','sm',function(){ it.ai=null; ftCheck(it); }) ].filter(Boolean)}));
   else if(it.st==='ok') g.append(el('div','ft-ok','✓ 没发现语法问题。它能听懂，语法也对，说得好！'));
   else if(it.st==='off'){ var o=el('div','row'); o.append(el('span','small muted','没联网（或者检查服务连不上），这次只显示识别结果。'), btn('重新检查语法','sm',function(){ ftCheck(it); })); g.append(o); }
   else if(it.st==='fix'){
@@ -2567,8 +2595,380 @@ function ftDraw(){
     L.slice(0, 60).forEach(function(x){ if(FT.id===x.id) return; var r=ftResult(x, false); var del=btn('删除','sm',function(){ state.talk=talkList().filter(function(y){ return y.id!==x.id; }); tomb(x.id); save(); ftDraw(); }); r.lastChild.append(del); hl.append(r); });
     h.append(hl); box.append(h);
   }
-  box.append(el('div','small muted','语法检查用的是联网的免费服务 LanguageTool，没联网时只显示识别结果，联网后可以点“重新检查语法”。注意：iPad 识别时常会把句子自动修得更通顺，所以有些错误会被它“悄悄改掉”。想要最准确的修改，点“复制给 Claude”。'));
+  box.append(el('div','small muted', aiOn() ? '批改用的是你的 DeepSeek（AI 老师），会指出中式英语、给出地道说法。注意：iPad 识别时常会把句子自动修得更通顺，有些错误会被它“悄悄改掉”；想练得更准，可以在下面写下你本来想说的话。' : '语法检查用的是联网的免费服务 LanguageTool，只能查出比较明显的语法和拼写错误。到“设置 → AI 老师”填上 DeepSeek 密钥，就能用 AI 批改。注意：iPad 识别时常会把句子自动修得更通顺，所以有些错误会被它“悄悄改掉”。'));
   ov.replaceChildren(box);
+}
+
+// ================= AI TEACHER (DeepSeek) =================
+// The key lives only in this device's localStorage ('en-ai-key'); it is never synced or put into state.
+var AI_KEYNAME='en-ai-key', AI_URL='https://api.deepseek.com/chat/completions', AI_BAL='https://api.deepseek.com/user/balance', AI_MODEL='deepseek-flash';
+function aiKey(){ try{ return localStorage.getItem(AI_KEYNAME)||''; }catch(e){ return ''; } }
+function aiOn(){ return !!aiKey() && S().ai!==false; }
+function aiUseLog(u){ try{ var d=JSON.parse(localStorage.getItem('en-ai-use')||'{}'); if(d.d!==TODAY) d={d:TODAY,n:0,t:0}; d.n++; d.t+=(u&&u.total_tokens)||0; localStorage.setItem('en-ai-use', JSON.stringify(d)); }catch(e){} }
+function aiUseToday(){ try{ var d=JSON.parse(localStorage.getItem('en-ai-use')||'{}'); return d.d===TODAY ? d : {n:0,t:0}; }catch(e){ return {n:0,t:0}; } }
+function aiErrText(e){
+  var s=e && e.status;
+  if(s===401) return '密钥不对（401）。到设置里重新粘贴一次 sk- 开头的密钥。';
+  if(s===402) return 'DeepSeek 账户余额不足（402），去 DeepSeek 开放平台充值后再试。';
+  if(s===429) return '请求太频繁（429），等几秒再试。';
+  if(s>=500) return 'DeepSeek 服务器暂时出问题（'+s+'），稍后再试。';
+  if(e && e.name==='AbortError') return 'DeepSeek 响应太慢，超时了，再试一次。';
+  if(!navigator.onLine) return '没联网。';
+  return '连不上 DeepSeek'+(s?'（'+s+'）':'')+'，检查网络后再试。';
+}
+function aiParse(t){ t=String(t||'').trim().replace(/^```(?:json)?\s*/i,'').replace(/```\s*$/,''); var a=t.indexOf('{'), b=t.lastIndexOf('}'); if(a>=0 && b>a) t=t.slice(a,b+1); return JSON.parse(t); }
+// messages: [{role,content}]; o.json -> parsed object; o.onDelta(piece, full) -> streamed text; o.ctl {abort}
+async function aiCall(messages, o){
+  o=o||{};
+  if(!aiKey()) throw {status:0, msg:'nokey'};
+  var body={model:AI_MODEL, messages:messages, temperature:o.temp==null?0.7:o.temp, max_tokens:o.max||700, stream:!!o.onDelta, thinking:{type:'disabled'}};
+  if(o.json) body.response_format={type:'json_object'};
+  if(o.onDelta) body.stream_options={include_usage:true};
+  var ctl=window.AbortController?new AbortController():null; if(o.hold) o.hold.ctl=ctl;
+  var tm=setTimeout(function(){ if(ctl) ctl.abort(); }, o.timeout||40000);
+  try{
+    var r=await fetch(AI_URL,{method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer '+aiKey()}, body:JSON.stringify(body), signal:ctl?ctl.signal:undefined});
+    if(!r.ok) throw {status:r.status};
+    if(!o.onDelta || !r.body || !r.body.getReader){
+      var j=await r.json(); aiUseLog(j.usage);
+      var c=(j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content)||'';
+      if(o.onDelta && c) o.onDelta(c, c);
+      return o.json ? aiParse(c) : c;
+    }
+    var rd=r.body.getReader(), dec=new TextDecoder(), buf='', full='', usage=null;
+    for(;;){
+      var x=await rd.read(); if(x.done) break;
+      buf+=dec.decode(x.value,{stream:true}); var lines=buf.split('\n'); buf=lines.pop();
+      for(var i=0;i<lines.length;i++){
+        var ln=lines[i].trim(); if(ln.indexOf('data:')!==0) continue; var dd=ln.slice(5).trim(); if(dd==='[DONE]') continue;
+        try{ var jj=JSON.parse(dd); if(jj.usage) usage=jj.usage; var ch=jj.choices&&jj.choices[0]; var piece=ch&&ch.delta&&ch.delta.content; if(piece){ full+=piece; o.onDelta(piece, full); } }catch(e){}
+      }
+    }
+    aiUseLog(usage); return full;
+  } finally { clearTimeout(tm); }
+}
+function aiBalance(){
+  return fetch(AI_BAL,{headers:{'Authorization':'Bearer '+aiKey()}}).then(function(r){ if(!r.ok) throw {status:r.status}; return r.json(); })
+    .then(function(j){ var b=(j.balance_infos||[]).filter(function(x){ return x.currency==='CNY'; })[0] || (j.balance_infos||[])[0]; return b ? (b.currency==='CNY'?'¥':'$')+b.total_balance : '—'; });
+}
+
+// ---------- AI review of one sentence ----------
+var AI_REVIEW_SYS=
+'You are a warm, precise English teacher for a Chinese adult learner (a physics graduate student; intermediate level; goal: natural everyday spoken English and academic communication).\n'+
+'You get one thing the learner said (from speech recognition, so ignore capitalization and punctuation, and allow for small recognition slips) or wrote.\n'+
+'Judge grammar, word choice, collocations, tense, articles, Chinglish, and whether it sounds natural to a native speaker.\n'+
+'Reply with JSON only, in exactly this shape:\n'+
+'{"ok": true or false (true only if it is correct AND natural),\n'+
+' "fixed": "the sentence with the smallest changes that make it correct (keep the learner\'s meaning and words where possible; same as input if nothing is wrong)",\n'+
+' "natural": "how a native speaker would most naturally say it in conversation (simple, everyday wording)",\n'+
+' "notes": [{"wrong": "the exact words the learner used", "better": "the replacement", "why": "简短的中文解释，说清楚为什么"}],\n'+
+' "word": {"ok": true or false, "note": "中文：目标词在这句里用得对不对、意思和搭配是否恰当，给一个更好的用法"},\n'+
+' "praise": "一句简短、具体的中文点评或鼓励"}\n'+
+'Rules: notes has at most 4 items, the most important first, and is [] when ok is true. Do not nitpick punctuation or capitalization. If there is no target word, set "word" to null. Write explanations in simple Chinese.';
+function aiReview(text, o){
+  o=o||{};
+  var u='Learner said: '+text;
+  if(o.word) u='Target word to practice: "'+o.word+'"'+(o.zh?' (meaning: '+o.zh+')':'')+'\n'+u;
+  if(o.want) u+='\n(What the learner meant to say: '+o.want+')';
+  if(o.ctx) u='Context: '+o.ctx+'\n'+u;
+  return aiCall([{role:'system',content:AI_REVIEW_SYS},{role:'user',content:u}], {json:true, temp:0.2, max:700});
+}
+function aiBox(a, o){
+  o=o||{};
+  var box=el('div','aibox stack');
+  box.append(el('div','eyebrow','AI 老师'));
+  if(a.ok) box.append(el('div','ft-ok','✓ '+(a.praise||'说得对，也很自然！')));
+  else if(a.praise) box.append(el('div','small',a.praise));
+  (a.notes||[]).forEach(function(n){ var row=el('div','ft-fix'); var l=el('div'); l.append(el('span','ft-bad',n.wrong||'（少了词）'), document.createTextNode(' → '), el('span','ft-good',n.better||'')); row.append(l); if(n.why) row.append(el('div','small muted',n.why)); box.append(row); });
+  if(a.word && a.word.note) box.append(el('div', a.word.ok?'small ok-t':'small bad-t', (a.word.ok?'✓ ':'△ ')+a.word.note));
+  if(!a.ok && a.fixed){ var f=el('div','ft-corr'); f.append(el('div','eyebrow','改正'), el('div','ft-say',a.fixed)); box.append(f); }
+  if(a.natural && a.natural!==a.fixed){ var nb=el('div','ft-corr'); nb.append(el('div','eyebrow','母语者会这样说'), el('div','ft-say',a.natural)); box.append(nb); }
+  var r=el('div','row'); if(a.natural) r.append(btn('🔊 听地道说法','sm',function(){ speak(a.natural); }));
+  if(o.extra) o.extra.forEach(function(b){ r.append(b); });
+  box.append(r);
+  return box;
+}
+function aiCheckTalk(it){
+  it.st='busy'; if(FT) ftDraw(); else render();
+  aiReview(it.t, {want:it.want}).then(function(a){
+    it.ai={ok:!!a.ok, fixed:a.fixed||it.t, natural:a.natural||'', notes:(a.notes||[]).slice(0,4), praise:a.praise||''};
+    it.c=it.ai.ok?null:it.ai.fixed; it.m=[]; it.st=it.ai.ok?'ok':'fix'; save(); if(FT) ftDraw(); else render();
+  }).catch(function(e){ it.aierr=aiErrText(e); it.ai=null; ltCheck(it); });
+}
+function aiCheckUse(U, it){
+  U.st='busy';
+  aiReview(U.t, {word:it.w, zh:shortZh(it.zh)}).then(function(a){
+    U.ai={ok:!!a.ok, fixed:a.fixed||U.t, natural:a.natural||'', notes:(a.notes||[]).slice(0,4), praise:a.praise||'', word:a.word||null};
+    U.st='ai'; U.c=U.ai.fixed; render();
+  }).catch(function(e){ U.aierr=aiErrText(e); ftCheck(U); });
+  render();
+}
+
+// ================= AI CONVERSATION =================
+// You speak -> the iPad's speech recognition -> DeepSeek answers in character (streamed) -> each sentence is read
+// aloud as soon as it arrives -> it listens again. At the end DeepSeek reviews the whole conversation.
+var CV=null;   // live conversation
+var CVQ={n:0, wait:null, dog:null};
+var CV_SCENES=[
+  ['chat','随便聊聊','A friendly American graduate student the learner just met on campus. Chat about daily life, food, hobbies, weekend plans, life in a new city.','你刚认识的一位美国同学，随便聊日常生活。'],
+  ['cafe','咖啡店点单','A barista at a busy coffee shop. The learner is a customer ordering drinks and food; ask about size, milk, for here or to go, name for the order, payment.','你在咖啡店点单。'],
+  ['restaurant','餐厅吃饭','A waiter at a casual American restaurant. Seat the learner, take the order, ask about allergies and how they want things cooked, bring the check.','你在餐厅点菜、结账。'],
+  ['directions','问路 · 找东西','A helpful local stranger on the street (or a store employee). The learner asks for directions or where to find things.','你在街上问路，或在超市找东西。'],
+  ['doctor','看病 · 买药','A doctor at a walk-in clinic (or a pharmacist). Ask about symptoms, how long, allergies, give simple advice.','你身体不舒服去看医生或买药。'],
+  ['rent','租房','A landlord showing an apartment. The learner is looking to rent; talk about rent, utilities, lease length, move-in date, rules.','你想租房，和房东聊。'],
+  ['hotel','机场 · 酒店','A hotel front-desk clerk (check-in, room problems, breakfast, checkout) — or an airport check-in agent if the learner mentions a flight.','你在酒店入住或在机场值机。'],
+  ['newfriend','认识新同事','A new international colleague in the learner\'s physics department. Get to know each other: background, hometown, research area, life outside the lab.','你和新来的外国同事互相认识。'],
+  ['coffeebreak','学术会议茶歇','Another physicist at a conference coffee break. Ask the learner about their research (gravity-induced thermal rectification in gases, multiparticle collision dynamics simulations, heat engines), share your own work briefly, be curious and friendly.','学术会议茶歇，别人问起你的研究。'],
+  ['qa','报告后提问','A professor in the audience after the learner\'s 15-minute talk on gravity-induced thermal rectification in gases (simulated with multiparticle collision dynamics). Ask one clear question at a time about method, assumptions, results, comparison with experiments, and future work; respond to the answer, then ask a follow-up.','你刚做完学术报告，回答听众提问。'],
+  ['collab','和外国合作者开会','A foreign collaborator in a video call discussing the learner\'s latest simulation results (heat current, rectification ratio, efficiency at maximum power), problems, and next steps. Be specific and constructive.','和外国合作者视频开会讨论结果。']
+];
+function cvSys(sc){
+  return 'You are role-playing to help a Chinese adult practice spoken English.\n'+
+    'Your role and the situation: '+sc.ai+'\n'+
+    'Rules:\n- Speak natural, friendly, everyday American English at an intermediate (B1-B2) level, like a real person would in this situation.\n'+
+    '- Keep every reply short: 1 to 3 sentences, under 45 words. Usually end with a question or something the learner can respond to, so they keep talking.\n'+
+    '- Stay in character. Do not correct the learner\'s mistakes during the conversation (they get feedback at the end). If you truly cannot understand, ask them naturally to say it again.\n'+
+    '- The learner\'s words come from speech recognition and may contain recognition errors; guess what they meant.\n'+
+    '- If the learner writes in Chinese, first give one line starting with "You can say:" followed by a natural English way to say it, then continue the role-play.\n'+
+    '- Plain spoken text only: no emojis, no lists, no stage directions, no markdown.';
+}
+function cvVoiceOk(){ return !!synth; }
+function cvSpeakPart(t){
+  t=String(t||'').replace(/[*_#`]/g,'').trim(); if(!t || !CV || !CV.voice || !synth || (CV.phase!=='speak' && CV.phase!=='think')) return;
+  var u=new SpeechSynthesisUtterance(t), v=v1(); if(v){ u.voice=v; u.lang=v.lang; } else u.lang='en-US';
+  u.rate=0.95*S().rate; CVQ.n++;
+  var fin=function(){ if(u._f) return; u._f=1; CVQ.n=Math.max(0,CVQ.n-1); cvQueueCheck(); };
+  u.onend=fin; u.onerror=fin;
+  setTimeout(fin, 2500+t.split(/\s+/).length*600/Math.max(0.5,u.rate)); // iOS sometimes forgets onend
+  synth.speak(u);
+}
+function cvQueueCheck(){ if(CVQ.n===0 && CVQ.wait){ var f=CVQ.wait; CVQ.wait=null; f(); } }
+function cvAfterSpeech(f){ CVQ.wait=f; cvQueueCheck(); }
+function cvChunker(){
+  var buf='';
+  return {push:function(p){ buf+=p; var m; while((m=buf.match(/^([\s\S]*?[.!?…]+["')\]]?)(\s+|$)/)) && m[1].trim().length>1 && (m[2] || false)){ cvSpeakPart(m[1]); buf=buf.slice(m[0].length); } },
+          end:function(){ if(buf.trim()) cvSpeakPart(buf); buf=''; }};
+}
+function cvOpen(sc){
+  if(!aiOn()){ toast('先在设置里填 DeepSeek 密钥'); return; }
+  if(recBusy()){ toast('先停止录音'); return; }
+  if(PR_ACTIVE) pronCancel();
+  stopSpeech(); audUnlock();
+  if(synth){ try{ var u0=new SpeechSynthesisUtterance(' '); u0.volume=0; synth.speak(u0); }catch(e){} } // unlock speech inside the tap
+  CV={sc:sc, msgs:[], phase:'think', live:'', hands:S().cvHands!==false && !!SRC, voice:S().cvVoice!==false, help:null, sum:null, id:Date.now().toString(36), d:new Date().toISOString(), err:'', typed:''};
+  if(!state.timer) startTimer('scene');
+  var ov=$('cvpad'); if(!ov){ ov=el('div','player'); ov.id='cvpad'; ov.setAttribute('role','dialog'); ov.setAttribute('aria-modal','true'); document.body.append(ov); }
+  ov.hidden=false; ov.scrollTop=0; document.body.classList.add('noscroll'); wakeOn(); ftFab();
+  cvAsk('(Start the conversation now: greet the learner and open the situation naturally, in character.)');
+}
+function cvHistory(){ return CV.msgs.map(function(m){ return {role:m.r==='a'?'assistant':'user', content:m.t}; }); }
+function cvAsk(kick){
+  if(!CV) return;
+  var me=CV, msg={r:'a', t:''}; me.msgs.push(msg); me.phase='think'; me.err=''; cvDraw();
+  var ms=[{role:'system',content:cvSys(me.sc)}].concat(cvHistory().slice(0,-1));
+  if(kick) ms.push({role:'user',content:kick});
+  var ch=cvChunker(); me.hold={};
+  aiCall(ms, {temp:0.8, max:220, hold:me.hold, onDelta:function(p, full){ if(CV!==me) return; msg.t=full; if(me.phase==='think'){ me.phase='speak'; cvDraw(); } ch.push(p); var e=document.querySelector('#cvpad [data-cvlast]'); if(e) e.textContent=full; }})
+    .then(function(full){ if(CV!==me) return; msg.t=String(full||'').trim(); if(me.phase==='listen'){ cvDraw(); return; } ch.end(); me.phase='speak'; cvDraw();
+      cvAfterSpeech(function(){ if(CV!==me || me.phase!=='speak') return; me.phase='wait'; cvDraw(); if(me.hands) setTimeout(function(){ if(CV===me && me.phase==='wait') cvListen(); }, 350); }); })
+    .catch(function(e){ if(CV!==me) return; if(!msg.t) me.msgs.splice(me.msgs.indexOf(msg),1); if(me.phase==='listen') return; me.phase='wait'; me.err=aiErrText(e); cvDraw(); });
+}
+function cvListen(){
+  if(!CV) return;
+  if(!SRC){ toast('这台设备不能语音识别，可以打字'); return; }
+  if(synth) synth.cancel(); CVQ.n=0; CVQ.wait=null;
+  var me=CV; me.phase='listen'; me.live=''; me.err='';
+  var ok=sayStart('cv','',{quiet:true, max:60000, silence:[1400,2200,3200][S().cvPause==null?1:S().cvPause],
+    live:function(t){ if(CV!==me) return; me.live=t; var e=document.querySelector('#cvpad [data-cvlive]'); if(e) e.textContent=t; },
+    onDone:function(t, s){ if(CV!==me) return; if(t){ cvUser(t); } else { me.phase='wait'; me.err=s&&s.denied?recogWhy('not-allowed'):'没听到声音。点麦克风再说一次，或者在下面打字。'; cvDraw(); } }});
+  if(!ok){ me.phase='wait'; me.err='语音识别没有启动，再点一次麦克风试试。'; }
+  cvDraw();
+}
+function cvUser(t){
+  if(!CV) return; t=String(t||'').trim(); if(!t) return;
+  CV.msgs.push({r:'u', t:/[\u4e00-\u9fff]/.test(t)?t:tidy(t)}); CV.help=null; CV.typed='';
+  if(/[A-Za-z]/.test(t)) countHeard(t);
+  cvAsk(null);
+}
+function cvStopAll(){ if(SAY && SAY.key==='cv') sayCancel(); if(synth) synth.cancel(); CVQ.n=0; CVQ.wait=null; if(CV && CV.hold && CV.hold.ctl) try{ CV.hold.ctl.abort(); }catch(e){} }
+function cvHelp(zh){
+  if(!CV || !zh.trim()) return;
+  var me=CV; me.help={zh:zh, busy:true}; cvDraw();
+  var last=me.msgs.filter(function(m){ return m.r==='a'; }).slice(-1)[0];
+  aiCall([{role:'system',content:'You help a Chinese learner say things in natural spoken American English during a role-play conversation. Reply with JSON only: {"en":"one natural, simple way to say it (what the learner should say next)","alt":"another common way (optional)","tip":"一句中文提示：关键词或句型"}'},
+          {role:'user',content:(last?'The other person just said: "'+last.t+'"\n':'')+'The learner wants to say (Chinese): '+zh}], {json:true, temp:0.3, max:250})
+    .then(function(a){ if(CV!==me) return; me.help={zh:zh, en:a.en||'', alt:a.alt||'', tip:a.tip||''}; cvDraw(); if(a.en) speak(a.en); })
+    .catch(function(e){ if(CV!==me) return; me.help={zh:zh, err:aiErrText(e)}; cvDraw(); });
+}
+function cvZh(m){
+  if(m.zh || m.zhBusy) return; m.zhBusy=true; cvDraw();
+  aiCall([{role:'system',content:'Translate the English into natural, simple Chinese. Reply with the translation only.'},{role:'user',content:m.t}], {temp:0.2, max:200})
+    .then(function(z){ m.zh=String(z||'').trim(); m.zhBusy=false; cvDraw(); }).catch(function(){ m.zhBusy=false; m.zh='（翻译失败）'; cvDraw(); });
+}
+function cvEnd(){
+  if(!CV) return;
+  cvStopAll();
+  var me=CV, said=me.msgs.filter(function(m){ return m.r==='u'; });
+  if(!said.length){ cvClose(); return; }
+  me.phase='sum'; me.sum={busy:true}; cvDraw();
+  var tr=me.msgs.map(function(m){ return (m.r==='a'?'Partner: ':'Learner: ')+m.t; }).join('\n');
+  aiCall([{role:'system',content:'You are a warm, precise English teacher reviewing a role-play conversation by a Chinese adult learner (physics grad student, intermediate). The learner\'s lines came from speech recognition: ignore punctuation/capitalization and small recognition slips.\n'+
+      'Reply with JSON only:\n{"overall":"2-3 句中文总体点评：流利度、能否把意思说清楚、最该改进的一点",\n "good":["做得好的具体地方（中文，可引用学习者原话）"],\n "fixes":[{"you":"the learner\'s exact sentence (or the part with the problem)","better":"a natural way a native speaker would say it","why":"简短中文解释"}],\n "phrases":[{"en":"a useful natural phrase for this situation that the learner could learn","zh":"中文意思"}]}\n'+
+      'fixes: up to 6 of the learner\'s sentences that most need improvement (grammar, word choice, Chinglish, unnatural phrasing), most important first. good: up to 3. phrases: up to 5. Write all explanations in simple Chinese.'},
+    {role:'user',content:'Situation: '+me.sc.ai+'\n\nConversation:\n'+tr}], {json:true, temp:0.3, max:1600, timeout:60000})
+    .then(function(a){ if(CV!==me) return; me.sum={overall:a.overall||'', good:a.good||[], fixes:(a.fixes||[]).slice(0,6), phrases:(a.phrases||[]).slice(0,5)}; cvSave(me); cvDraw(); })
+    .catch(function(e){ if(CV!==me) return; me.sum={err:aiErrText(e)}; cvSave(me); cvDraw(); });
+}
+function cvList(){ if(!state.cvs) state.cvs=[]; return state.cvs; }
+function cvSave(me){
+  var rec={id:me.id, d:me.d, title:me.sc.zh, msgs:me.msgs.filter(function(m){ return m.t; }).map(function(m){ return {r:m.r, t:m.t}; }), sum:me.sum&&!me.sum.err&&!me.sum.busy?me.sum:null};
+  var L=cvList().filter(function(x){ return x.id!==rec.id; }); L.unshift(rec); state.cvs=L.slice(0,40); save();
+}
+function cvClose(){
+  if(CV && CV.phase!=='sum' && CV.msgs.some(function(m){ return m.r==='u'; })) cvSave(CV);
+  cvStopAll(); CV=null; CVV=null; var ov=$('cvpad'); if(ov){ ov.hidden=true; ov.replaceChildren(); } document.body.classList.remove('noscroll'); wakeOff(); ftFab(); render();
+}
+function cvFixErr(f, btnEl){
+  var id='c'+Date.now().toString(36)+Math.floor(Math.random()*99);
+  state.errs.unshift({id:id, w:f.you, r:f.better, n:f.why||'', date:TODAY});
+  state.words['er:'+id]={s:'l',lv:0,due:addDays(TODAY,1),add:TODAY,n:0}; f.er=1; save(); toast('已加入错误本'); cvDraw();
+}
+function cvBubble(m, last){
+  var b=el('div','cvb '+(m.r==='a'?'ai':'me'));
+  var t=el('div','cvt', m.t||'…'); if(last && m.r==='a') t.dataset.cvlast='1'; b.append(t);
+  if(m.r==='a' && m.t){
+    if(m.zh) b.append(el('div','cvzh',m.zh));
+    var r=el('div','cvtools');
+    r.append(btn('🔊','xs',function(){ speak(m.t); }));
+    if(!m.zh) r.append(btn(m.zhBusy?'翻译中…':'中文','xs',function(){ cvZh(m); }));
+    b.append(r);
+  }
+  return b;
+}
+var CVV=null; // viewing a saved conversation
+function cvDraw(){
+  var ov=$('cvpad'); if(!ov || (!CV && !CVV)) return;
+  var box=el('div','pl-in');
+  var src=CV||CVV, sc=CV?CV.sc:{zh:CVV.title};
+  var top=el('div','row between'); var tt=el('div'); tt.append(el('div','eyebrow','AI 对话 · '+sc.zh), el('div','small muted', CV ? (CV.hands?'免提：它说完会自动听你说':'说完点麦克风') : new Date(CVV.d).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})));
+  var tb=el('div','row'); if(CV && CV.phase!=='sum') tb.append(btn('结束并点评','sm pri',cvEnd)); tb.append(btn('✕ 关闭','sm',function(){ if(CVV && !CV){ CVV=null; cvClose(); } else cvClose(); }));
+  top.append(tt, tb); box.append(top);
+  var log=el('div','cvlog');
+  src.msgs.forEach(function(m,i){ log.append(cvBubble(m, i===src.msgs.length-1)); });
+  box.append(log);
+  if(CV && CV.phase!=='sum'){
+    var st=el('div','ft-stage cvstage');
+    var mic=el('button','ft-mic'+(CV.phase==='listen'?' on':'')); mic.type='button';
+    mic.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(CV.phase==='listen'?'<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/>':'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0"/><path d="M12 17.5V21"/>')+'</svg>';
+    mic.setAttribute('aria-label', CV.phase==='listen'?'说完了':'开始说');
+    mic.addEventListener('click',function(){ if(CV.phase==='listen'){ sayStop(); return; } cvListen(); });
+    if(!SRC) mic.disabled=true;
+    st.append(mic);
+    var hint = CV.phase==='listen' ? '正在听……说完停一下' : CV.phase==='think' ? '对方在想……' : CV.phase==='speak' ? '对方在说……（点麦克风可以直接打断）' : SRC ? '点麦克风说话' : '这台设备不能语音识别，在下面打字';
+    st.append(el('div','pl-who me',hint));
+    if(CV.phase==='listen'){ var lv=el('div','pl-live',CV.live||' '); lv.dataset.cvlive='1'; st.append(lv); }
+    if(CV.err) st.append(el('div','pron',CV.err));
+    box.append(st);
+    // type instead / say it in Chinese
+    var tw=el('div','cvtype');
+    var inp=el('textarea','usepad'); inp.rows=1; inp.placeholder='打字也行；写中文 = 问它英语怎么说'; inp.value=CV.typed||'';
+    inp.addEventListener('input',function(){ CV.typed=inp.value; });
+    var send=btn('发送','sm pri',function(){ var v=inp.value.trim(); if(!v) return; cvStopAll(); if(/[\u4e00-\u9fff]/.test(v) && !/[A-Za-z]{3,}/.test(v)){ CV.typed=''; cvHelp(v); } else cvUser(v); });
+    tw.append(inp, send); box.append(tw);
+    if(CV.help){
+      var h=el('div','aibox stack'); h.append(el('div','eyebrow','“'+CV.help.zh+'” 可以这样说'));
+      if(CV.help.busy) h.append(el('div','small muted','正在想……'));
+      else if(CV.help.err) h.append(el('div','small',CV.help.err));
+      else { h.append(el('div','ft-say',CV.help.en)); if(CV.help.alt) h.append(el('div','small muted','也可以：'+CV.help.alt)); if(CV.help.tip) h.append(el('div','small',CV.help.tip));
+        var hr=el('div','row'); hr.append(btn('🔊 再听','sm',function(){ speak(CV.help.en); }), btn('🎙 我来说','sm pri',cvListen)); h.append(hr); }
+      box.append(h);
+    }
+    var opts=el('div','row cvopts');
+    var hb=el('label','row'); var hc=el('input'); hc.type='checkbox'; hc.checked=CV.hands; hc.disabled=!SRC; hc.addEventListener('change',function(){ CV.hands=hc.checked; S().cvHands=hc.checked; save(); }); hb.append(hc, el('span','small','免提（自动听）'));
+    var vb=el('label','row'); var vc=el('input'); vc.type='checkbox'; vc.checked=CV.voice; vc.addEventListener('change',function(){ CV.voice=vc.checked; S().cvVoice=vc.checked; save(); if(!vc.checked && synth) synth.cancel(); }); vb.append(vc, el('span','small','朗读对方的话'));
+    var ps=el('select'); [['0','停顿 1.4 秒算说完'],['1','停顿 2.2 秒算说完'],['2','停顿 3.2 秒算说完（想得慢）']].forEach(function(o){ var op=el('option',null,o[1]); op.value=o[0]; ps.append(op); }); ps.value=String(S().cvPause==null?1:S().cvPause); ps.addEventListener('change',function(){ S().cvPause=+ps.value; save(); });
+    opts.append(hb, vb, ps); box.append(opts);
+    box.append(el('div','small muted','卡住了？在上面的框里写中文，它会告诉你英语怎么说。聊完点右上角“结束并点评”，AI 会指出哪几句可以说得更好。'));
+  }
+  var sum = CV ? CV.sum : CVV.sum;
+  if(sum){
+    var c=el('section','card stack'); c.append(el('h3',null,'这次对话的点评'));
+    if(sum.busy) c.append(el('div','small muted','AI 老师正在看你们的对话……'));
+    else if(sum.err) c.append(el('div','small',sum.err));
+    else {
+      if(sum.overall) c.append(el('div',null,sum.overall));
+      if(sum.good && sum.good.length){ var g=el('div','stack'); g.style.gap='4px'; g.append(el('b','ok-t','做得好')); sum.good.forEach(function(x){ g.append(el('div','small','✓ '+x)); }); c.append(g); }
+      if(sum.fixes && sum.fixes.length){ c.append(el('b',null,'可以说得更好'));
+        sum.fixes.forEach(function(f){ var row=el('div','ft-fix stack'); row.style.gap='4px';
+          row.append(el('div','small muted','你说：'+f.you), el('div','ft-say',f.better)); if(f.why) row.append(el('div','small muted',f.why));
+          var rr=el('div','row'); rr.append(btn('🔊','xs',function(){ speak(f.better); }), f.er ? el('span','chip full','已在错误本') : btn('加入错误本','xs',function(){ cvFixErr(f); })); row.append(rr); c.append(row); }); }
+      if(sum.phrases && sum.phrases.length){ c.append(el('b',null,'这个场景的好用说法'));
+        sum.phrases.forEach(function(p){ var row=el('div','row between cvph'); var l=el('div'); l.append(el('div','ft-say',p.en), el('div','small muted',p.zh)); var rr=el('div','row'); rr.append(btn('🔊','xs',function(){ speak(p.en); }), p.my ? el('span','chip full','已加入') : btn('加入生词本','xs',function(){ toast(addMy(p.en, p.zh, '')); p.my=1; save(); cvDraw(); })); row.append(l, rr); c.append(row); }); }
+    }
+    if(CV){ var again=el('div','row'); again.append(btn('再聊一次','pri',function(){ var sc2=CV.sc; cvClose(); cvOpen(sc2); }), btn('关闭','',cvClose)); c.append(again); }
+    box.append(c);
+  }
+  ov.replaceChildren(box);
+  var lg=ov.querySelector('.cvlog'); if(lg){ var lastB=lg.lastChild; if(lastB && lastB.scrollIntoView) try{ lastB.scrollIntoView({block:'nearest'}); }catch(e){} }
+}
+function cvView(rec){
+  CVV=rec; var ov=$('cvpad'); if(!ov){ ov=el('div','player'); ov.id='cvpad'; ov.setAttribute('role','dialog'); ov.setAttribute('aria-modal','true'); document.body.append(ov); }
+  ov.hidden=false; ov.scrollTop=0; document.body.classList.add('noscroll'); ftFab(); cvDraw();
+}
+var CVCUSTOM='';
+function renderAI(m){
+  var intro=el('section','card stack');
+  intro.append(el('h3',null,'AI 对话陪练'));
+  intro.append(el('div','small muted','选一个场景，AI 扮演对方和你用英语聊。你开口说，它听完回答并读出来，然后自动等你接着说。聊完点“结束并点评”，它会指出哪几句可以说得更地道。'));
+  if(!aiKey()){ intro.append(el('div','pron','还没有填 DeepSeek 密钥。到“我的 → 设置 → AI 老师”里粘贴 sk- 开头的密钥就能用了。')); intro.append(btn('去设置','sm pri',function(){ TAB='settings'; render(); })); m.append(intro); return; }
+  if(!SRC) intro.append(el('div','pron','这个浏览器不能语音识别，只能打字聊。iPad 的 Safari / 主屏幕 App 可以直接说。'));
+  m.append(intro);
+  var g=el('div','cvgrid');
+  CV_SCENES.forEach(function(s){ var b=el('button','cvsc'); b.type='button'; b.append(el('b',null,s[1]), el('span','small muted',s[3])); b.addEventListener('click',function(){ cvOpen({k:s[0], zh:s[1], ai:s[2]}); }); g.append(b); });
+  m.append(g);
+  var cu=el('section','card stack');
+  cu.append(el('b',null,'自己设定一个场景'), el('div','small muted','用中文写就行，比如：“我在美国超市退货”“和导师讨论论文审稿意见怎么回复”。'));
+  var ta=el('textarea','usepad'); ta.rows=2; ta.value=CVCUSTOM; ta.addEventListener('input',function(){ CVCUSTOM=ta.value; });
+  var go2=btn('开始聊','sm pri',function(){ var v=ta.value.trim(); if(!v){ toast('先写一个场景'); return; } cvOpen({k:'custom', zh:v.slice(0,16), ai:'Play the other person in this situation the learner described (in Chinese): '+v+'. Decide a natural role for yourself.'}); });
+  cu.append(ta, go2);
+  var sel=el('select'); var o0=el('option',null,'或者从场景课里选一个……'); o0.value=''; sel.append(o0);
+  D.scenes.forEach(function(s,i){ var o=el('option',null,(i+1)+'. '+s.zh+' · '+s.t); o.value=String(i); sel.append(o); });
+  sel.addEventListener('change',function(){ var s=D.scenes[+sel.value]; if(!s) return; var dd=typeof s.d==='string'?{}:s.d||{}; cvOpen({k:'scene'+sel.value, zh:s.zh, ai:'Scene "'+s.t+'". Setting (in Chinese): '+(dd.intro||s.zh)+' Play the other person in this scene; pick a natural name and role.'}); });
+  cu.append(sel);
+  m.append(cu);
+  var L=cvList();
+  if(L.length){
+    var h=el('details','card'); h.append(el('summary',null,'聊过的对话（'+L.length+'）'));
+    var hl=el('div','stack'); hl.style.marginTop='10px';
+    L.forEach(function(x){ var r=el('div','row between'); var l=el('div'); l.append(el('b',null,x.title), el('div','small muted',new Date(x.d).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})+' · 你说了 '+x.msgs.filter(function(m){ return m.r==='u'; }).length+' 句'+(x.sum?' · 有点评':'')));
+      var rr=el('div','row'); rr.append(btn('看看','sm',function(){ cvView(x); }), btn('删除','sm',function(){ state.cvs=cvList().filter(function(y){ return y.id!==x.id; }); tomb(x.id); save(); render(); })); r.append(l, rr); hl.append(r); });
+    h.append(hl); m.append(h);
+  }
+}
+function aiSettingsCard(){
+  var c=el('section','card stack');
+  c.append(el('h3',null,'AI 老师（DeepSeek）'));
+  c.append(el('div','small muted','填上 DeepSeek 密钥后：“说给它听”和背单词“用一下”改用 AI 批改（会指出中式英语、给地道说法）；“口语 → AI 对话”可以和 AI 用语音来回聊。密钥只存在这台设备上，不会同步，也不会发给除了 DeepSeek 以外的任何地方。每台设备要各填一次。'));
+  var has=!!aiKey();
+  var row=el('div','row');
+  var inp=el('input'); inp.type='password'; inp.placeholder=has?'已填好（重新粘贴可以替换）':'粘贴 sk- 开头的密钥'; inp.autocomplete='off'; inp.style.flex='1'; inp.style.minWidth='200px';
+  row.append(inp, btn('保存','sm pri',function(){ var v=inp.value.trim(); if(!/^sk-[A-Za-z0-9]{10,}$/.test(v)){ toast('格式不对：应该是 sk- 开头的一串字母数字'); return; } try{ localStorage.setItem(AI_KEYNAME, v); }catch(e){} inp.value=''; AIBAL=null; toast('已保存，正在测试…'); aiTest(); }));
+  c.append(row);
+  if(has){
+    var r2=el('div','row');
+    r2.append(btn('测试连接 / 查余额','sm',aiTest));
+    r2.append(btn('删除密钥','sm',function(){ try{ localStorage.removeItem(AI_KEYNAME); }catch(e){} AIBAL=null; render(); }));
+    c.append(r2);
+    var tg=el('label','row'); var tc=el('input'); tc.type='checkbox'; tc.checked=S().ai!==false; tc.addEventListener('change',function(){ S().ai=tc.checked; save(); }); tg.append(tc, el('span','small','用 AI 批改（关掉就退回免费的 LanguageTool 语法检查）')); c.append(tg);
+    var u=aiUseToday(); c.append(el('div','small muted','今天这台设备用了 '+u.n+' 次'+(u.t?'，约 '+u.t+' tokens（大约 ¥'+(u.t/1e6*5).toFixed(3)+'）':'')+(AIBAL?' · 账户余额 '+AIBAL:'')));
+  }
+  return c;
+}
+var AIBAL=null;
+function aiTest(){
+  aiBalance().then(function(b){ AIBAL=b; return aiCall([{role:'user',content:'Say "OK" only.'}], {max:5, temp:0}); })
+    .then(function(){ toast('连接成功 ✓ 余额 '+AIBAL, 4000); render(); })
+    .catch(function(e){ toast(aiErrText(e), 6000); render(); });
 }
 
 // ================= ENGLISH DEFINITIONS (WordNet) =================
@@ -2732,7 +3132,7 @@ function classicCard(){
   return c;
 }
 
-var APPVER='v16';
+var APPVER='v17';
 // ================= VOICE CHECK-UP: every sound feature on this device, one by one =================
 var VC=null;
 function envInfo(){
@@ -3093,6 +3493,7 @@ function mergeState(L, R){
   L.errs=unionBy(L.errs, R.errs, 'id', dead);
   L.my=unionBy(L.my, R.my, 'id', dead);
   L.talk=unionBy(L.talk, R.talk, 'id', dead).sort(function(x,y){ return x.id<y.id?1:-1; }).slice(0,300);
+  L.cvs=unionBy(L.cvs, R.cvs, 'id', dead).sort(function(x,y){ return x.id<y.id?1:-1; }).slice(0,40);
   // words: keep whichever copy has been practised more
   var words={}; for(k in R.words) words[k]=R.words[k]; for(k in L.words) words[k]=betterWord(L.words[k], words[k]);
   var live={}; L.errs.forEach(function(x){ live['er:'+x.id]=1; }); L.my.forEach(function(x){ live['my:'+x.id]=1; });
@@ -3374,7 +3775,8 @@ function delBtn(x){
 // ================= SETTINGS =================
 function renderSettings(m){
   var sh=el('div','row'); sh.append(btn('‹ 返回','sm',function(){ go('me'); }), el('h1',null,'设置')); m.append(sh);
-  m.append(el('div','small muted','程序版本：v16（浅色毛玻璃 · 新的背单词方式 · 专业词 · 所有设备一起重新开始）'));
+  m.append(el('div','small muted','程序版本：v17（AI 老师 · AI 语音对话 · 浅色毛玻璃 · 新的背单词方式）'));
+  m.append(aiSettingsCard());
   var c=el('section','card');
   function num(label, hint, key, min, max, step){
     var f=el('div','field'); var l=el('label'); l.htmlFor='set-'+key; l.append(document.createTextNode(label), el('span','hint',hint));

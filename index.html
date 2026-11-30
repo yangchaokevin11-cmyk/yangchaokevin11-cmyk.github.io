@@ -257,7 +257,9 @@ main.m-scene .bubble.me,main.m-expr .bubble.me{background:var(--mc-soft)}
 .dictpad{width:100%;min-height:150px;font-family:var(--f-word);font-size:26px;line-height:1.45;padding:14px 16px;border-radius:14px;border:2px dashed var(--mc);background:var(--card)}
 .dictpad:focus{border-style:solid}
 .diff{font-family:var(--f-word);font-size:22px;line-height:1.7;text-align:left;width:100%;max-width:640px}
-.diff .ok{color:var(--ok)} .diff .bad{color:var(--danger);text-decoration:line-through} .diff .fix{color:var(--danger);font-weight:700} .diff .miss{color:var(--danger);border-bottom:2px dotted var(--danger)}
+.diff .ok{color:var(--ok)} .diff .bad{color:var(--danger);text-decoration:line-through} .diff .fix{color:var(--danger);font-weight:700} .diff .miss{color:var(--c-sound);border:1.5px dashed var(--c-sound);border-radius:6px;padding:0 4px;margin-right:4px}
+.diffsum{width:100%;max-width:640px;text-align:left;display:flex;flex-direction:column;gap:4px;font-size:15px}
+.diffsum .yourin{font-family:var(--f-word);font-size:17px;margin-left:4px}
 .score{font-family:var(--f-mono);font-size:30px}
 .dictans{font-family:var(--f-word);font-size:28px;line-height:1.35;max-width:640px}
 .pron{font-size:14px;line-height:1.6;border-radius:10px;background:var(--paper);padding:8px 12px}
@@ -3305,8 +3307,19 @@ function renderDict(m){
     if(DS.result.score>=0){
       card.append(el('div','score',DS.result.score+'%'));
       var df=el('div','diff');
-      DS.result.ops.forEach(function(o){ if(o[0]==='=') df.append(el('span','ok',o[1]+' ')); else if(o[0]==='+') df.append(el('span','bad',o[1]+' ')); else df.append(el('span','miss',o[1]+' ')); });
-      card.append(df, el('div','small muted','绿色：写对　红色划线：写错或多写　红色下划线：漏掉的词'));
+      DS.result.ops.forEach(function(o){ if(o[0]==='=') df.append(el('span','ok',o[1]+' ')); else if(o[0]==='+') df.append(el('span','bad',o[1]+' ')); else { df.append(el('span','miss',o[1])); df.append(document.createTextNode(' ')); } });
+      card.append(df, el('div','small muted','绿色：写对　红色划线：写错或多写的词　橙色虚线框：你没写的词'));
+      // spell it out: what was written, what was missed, what was wrong
+      var ds=el('div','diffsum'), ops=DS.result.ops, miss=[], wrong=[], extra=[];
+      for(var q=0;q<ops.length;q++){
+        if(ops[q][0]==='-'){ var mm=[]; while(q<ops.length && ops[q][0]==='-'){ mm.push(ops[q][1]); q++; } var pp=[]; while(q<ops.length && ops[q][0]==='+'){ pp.push(ops[q][1]); q++; } q--; if(pp.length) wrong.push(pp.join(' ')+' → '+mm.join(' ')); else miss.push(mm.join(' ')); }
+        else if(ops[q][0]==='+'){ var p2=[]; while(q<ops.length && ops[q][0]==='+'){ p2.push(ops[q][1]); q++; } var m2=[]; while(q<ops.length && ops[q][0]==='-'){ m2.push(ops[q][1]); q++; } q--; if(m2.length) wrong.push(p2.join(' ')+' → '+m2.join(' ')); else extra.push(p2.join(' ')); }
+      }
+      var yw=el('div','small'); yw.append(el('span','muted','框里识别到的是：'), el('span','yourin',DS.input.trim())); ds.append(yw);
+      if(miss.length) ds.append(el('div','small','漏写了：'+miss.join('，')+(DS.result.score>=80?'（如果你明明写了，可能是手写没被识别出来，看看上面框里识别到的文字）':'')));
+      if(wrong.length && wrong.length<=4 && DS.result.score>=40) ds.append(el('div','small','写错了：'+wrong.join('，')));
+      if(extra.length) ds.append(el('div','small','多写了：'+extra.join('，')));
+      card.append(ds);
     }
     card.append(el('div','dictans',it2.t)); card.style.gap='10px';
     var a3=el('div','acts'); a3.append(btn('🔊 再听','',function(){ speak(it2.t,{alt:it2.alt}); }));

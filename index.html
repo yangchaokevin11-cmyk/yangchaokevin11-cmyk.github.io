@@ -3326,7 +3326,7 @@ function renderDict(m){
     if(DS.self){ a3.append(btn('写错了','big',function(){ dictFinish(0); DS.next=true; DS.done=true; render(); }), btn('全对','ok big',function(){ dictFinish(100); DS.next=true; DS.done=true; render(); })); }
     else a3.append(btn(dp.done>=dp.tgt?'再来一句':'下一句','pri big',function(){ DS.next=true; DS.done=true; render(); }));
     card.append(a3);
-    if(dp.done>=dp.tgt) card.append(el('div','small muted','今天的听写完成了，可以回到“今天”。'));
+    if(dp.done>=dp.tgt){ var a4=el('div','acts'); a4.append(el('span','small muted','✓ 今天的听写完成了'), btn('回到今天','ok',function(){ if(state.timer&&state.timer.task==='dict') stopTimer(); DS=null; go('today'); })); card.append(a4); }
   }
   m.append(card);
   if(state.dictMiss.length){

@@ -465,6 +465,8 @@ html[data-glass] .cvb.me{background:linear-gradient(135deg,#6366F1,#8B5CF6)}
 .cvopts{flex-wrap:wrap;gap:14px;margin:6px 0 10px}
 .cvopts label{gap:6px} .cvopts input[type=checkbox]{width:20px;height:20px}
 .cvph{gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+.zhprompt{background:var(--accent-soft);border-radius:12px;padding:10px 14px;gap:8px}
+.zhq{font-size:19px;line-height:1.5;font-weight:600}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -1457,7 +1459,7 @@ function answerPanel(card, it, k){
 }
 function newCard(card, it, r){
   audPrefetch([it.w, it.ex]); var nx2=isAcad(it)?nextGen():nextAc(); if(nx2 && nx2!==it) audPrefetch([nx2.w, nx2.ex]);
-  if(WS.key!==it.k){ WS.key=it.k; WS.stage=0; WS.use=null; WS.typed=''; }
+  if(WS.key!==it.k){ WS.key=it.k; WS.stage=0; WS.use=null; WS.typed=''; WS.prompt=null; }
   var top=el('div','row between'); top.style.width='100%'; top.style.maxWidth='560px'; top.append(el('span','small muted',kindLabel(it)), el('span','small muted','今天第 '+((r.nl||0)+1)+' / '+r.nt+' 个'));
   card.append(top);
   card.append(el('div','hw',it.w)); if(it.ph) card.append(el('div','ph',it.ph));
@@ -1483,6 +1485,26 @@ function newCard(card, it, r){
   var use=el('div','usebox stack');
   use.append(el('b',null,'用一下：用 “'+it.w+'” 说一句你自己的话'));
   use.append(el('div','small muted', isAcad(it) ? '比如说说你的研究：重力、热整流、MPC 模拟、你的论文……短短一句就行。' : '说说今天、你身边的人和事，或者你想做的事。短短一句就行。'));
+  // stuck? get a Chinese sentence to translate instead
+  var P=WS.prompt;
+  if(!P){ var pb=el('div','row'); pb.append(btn('💡 想不起来？给我一句中文来翻译','sm',function(){ zhPrompt(it); })); use.append(pb); }
+  else {
+    var pc=el('div','zhprompt stack');
+    if(P.busy) pc.append(el('div','small muted','正在出题……'));
+    else if(P.err) { pc.append(el('div','small',P.err)); var rb2=el('div','row'); rb2.append(btn('再试一次','sm',function(){ zhPrompt(it); })); pc.append(rb2); }
+    else {
+      pc.append(el('div','eyebrow','把这句翻成英语（要用上 “'+it.w+'”）'), el('div','zhq',P.zh));
+      if(P.showHint && P.hint) pc.append(el('div','small','提示：'+P.hint));
+      if(P.showRef) { var rf=el('div','ft-corr'); rf.append(el('div','eyebrow','参考译文'), el('div','ft-say',P.en)); pc.append(rf); }
+      var pr2=el('div','row');
+      if(P.hint && !P.showHint) pr2.append(btn('给点提示','xs',function(){ P.showHint=true; render(); }));
+      if(!P.showRef) pr2.append(btn('看参考译文','xs',function(){ P.showRef=true; render(); })); else pr2.append(btn('🔊','xs',function(){ speak(P.en); }));
+      pr2.append(btn('换一句','xs',function(){ zhPrompt(it); }));
+      pr2.append(btn('不用了，我自己造句','xs',function(){ WS.prompt=null; render(); }));
+      pc.append(pr2);
+    }
+    use.append(pc);
+  }
   var canSay = SRC && S().pron;
   if(canSay){
     var on = SAY && SAY.key==='use';
@@ -1510,7 +1532,7 @@ function newCard(card, it, r){
       res.append(U.m && U.m.length ? ftMarked(U) : el('div','ft-say',U.t));
       res.append(el('b', hasWord(U.t,it)?'ok':'bad', hasWord(U.t,it) ? '✓ 用上了 “'+it.w+'”' : '这句里没找到 “'+it.w+'”'+(U.typed?'':'（也可能是没识别出来）')+'，可以再试一次，也可以直接完成'));
       if(U.st==='busy') res.append(el('div','small muted', aiOn()?'AI 老师正在看……':'正在检查语法……'));
-      else if(U.st==='ai' && U.ai) res.append(aiBox(U.ai));
+      else if(U.st==='ai' && U.ai){ res.append(aiBox(U.ai)); if(U.src && U.src.en && !(WS.prompt && WS.prompt.showRef)){ var rf2=el('div','ft-corr'); rf2.append(el('div','eyebrow','参考译文（意思对就行，不用一模一样）'), el('div','ft-say',U.src.en)); res.append(rf2); } }
       else if(U.st==='ok') res.append(el('div','ft-ok','语法也没问题，很好！'));
       else if(U.st==='fix'){ U.m.forEach(function(x){ var l=el('div','ft-fix'); l.append(el('span','ft-bad',x.w||'（少了词）'), document.createTextNode(' → '), el('span','ft-good',x.r)); if(x.msg) l.append(el('div','small muted',x.msg)); res.append(l); }); res.append(el('div','small',"改好：")); res.append(el('div','ft-say',U.c)); }
       else if(U.st==='off') res.append(el('div','small muted','没联网，这次没检查语法。'));
@@ -2673,6 +2695,7 @@ function aiReview(text, o){
   if(o.word) u='Target word to practice: "'+o.word+'"'+(o.zh?' (meaning: '+o.zh+')':'')+'\n'+u;
   if(o.want) u+='\n(What the learner meant to say: '+o.want+')';
   if(o.ctx) u='Context: '+o.ctx+'\n'+u;
+  if(o.src) u='The learner was asked to translate this Chinese sentence into English, using the target word: '+o.src.zh+'\nOne possible translation: '+o.src.en+'\nAlso check that the meaning matches the Chinese; a different but correct and natural translation is fine (do not ask them to copy the reference). If part of the meaning is missing or wrong, say so in notes.\n'+u;
   return aiCall([{role:'system',content:AI_REVIEW_SYS},{role:'user',content:u}], {json:true, temp:0.2, max:700});
 }
 function aiBox(a, o){
@@ -2697,9 +2720,25 @@ function aiCheckTalk(it){
     it.c=it.ai.ok?null:it.ai.fixed; it.m=[]; it.st=it.ai.ok?'ok':'fix'; save(); if(FT) ftDraw(); else render();
   }).catch(function(e){ it.aierr=aiErrText(e); it.ai=null; ltCheck(it); });
 }
+var ZHTOPICS=['吃饭和做饭','天气','周末计划','和朋友聊天','学校和实验室','坐车出行','买东西','身体和运动','家人','手机和电脑','工作和时间安排','心情','看视频和读书','旅行','钱和价格'];
+var ZHTOPICS_AC=['跑模拟','看模拟结果','画图和处理数据','写论文','投稿和审稿意见','组会汇报','学术会议','和导师讨论','服务器和程序','实验和理论对比'];
+// a Chinese sentence for the learner to translate, built around the word being learned
+function zhPrompt(it){
+  if(!aiOn()){ WS.prompt={err:'这个功能要用 AI 出题：到“我的 → 设置 → AI 老师”填上 DeepSeek 密钥。没填的话，可以照着上面的例句，换几个词说成你自己的话。'}; render(); return; }
+  var me=it.k, prev=WS.prompt&&WS.prompt.zh, L=isAcad(it)?ZHTOPICS_AC:ZHTOPICS, topic=L[Math.floor(Math.random()*L.length)];
+  WS.prompt={busy:true}; render();
+  aiCall([{role:'system',content:'You make short translation exercises for a Chinese adult learning English (intermediate level; a physics graduate student who studies gas heat transport with computer simulations).\n'+
+      'Given an English target word, write ONE natural Chinese sentence about everyday life (or, for research words, about the learner\'s research work) whose natural English translation must use the target word in its given meaning.\n'+
+      'Keep it short and concrete (10 to 25 Chinese characters), something a real person would say; avoid textbook-sounding sentences.\n'+
+      'Reply with JSON only: {"zh":"中文句子","en":"a natural English translation that uses the target word","hint":"一个小提示：关键搭配或句型，例如 measure the temperature（中文说明）"}'},
+    {role:'user',content:'Target word: "'+it.w+'" (meaning: '+shortZh(it.zh)+(it.def?'; '+it.def:'')+')\nTopic idea: '+topic+(prev?'\nMake it different from: '+prev:'')}], {json:true, temp:0.9, max:250})
+    .then(function(a){ if(WS.key!==me) return; if(!a || !a.zh) throw {status:0}; WS.prompt={zh:a.zh, en:a.en||'', hint:a.hint||''}; render(); })
+    .catch(function(e){ if(WS.key!==me) return; WS.prompt={err:aiErrText(e)}; render(); });
+}
 function aiCheckUse(U, it){
   U.st='busy';
-  aiReview(U.t, {word:it.w, zh:shortZh(it.zh)}).then(function(a){
+  if(WS.prompt && WS.prompt.zh && !WS.prompt.busy) U.src={zh:WS.prompt.zh, en:WS.prompt.en};
+  aiReview(U.t, {word:it.w, zh:shortZh(it.zh), src:U.src}).then(function(a){
     U.ai={ok:!!a.ok, fixed:a.fixed||U.t, natural:a.natural||'', notes:(a.notes||[]).slice(0,4), praise:a.praise||'', word:a.word||null};
     U.st='ai'; U.c=U.ai.fixed; render();
   }).catch(function(e){ U.aierr=aiErrText(e); ftCheck(U); });
